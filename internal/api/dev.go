@@ -135,11 +135,12 @@ func (s *Server) handleAddCriterion(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleUpdateCriterion(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Body        *string         `json:"body"`
-		Done        *bool           `json:"done"`
-		Kind        *string         `json:"kind"`
-		CheckSpec   json.RawMessage `json:"checkSpec"`
-		EvidenceRef *string         `json:"evidenceRef"`
+		Body        *string                     `json:"body"`
+		Done        *bool                       `json:"done"`
+		Kind        *string                     `json:"kind"`
+		CheckSpec   json.RawMessage             `json:"checkSpec"`
+		EvidenceRef *string                     `json:"evidenceRef"`
+		Expected    *store.CriterionExpectation `json:"expected"`
 	}
 	if err := readJSON(r, &body); err != nil {
 		writeErr(w, http.StatusBadRequest, "invalid body")
@@ -151,7 +152,7 @@ func (s *Server) handleUpdateCriterion(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	c, err := s.store.UpdateCriterionAs(r.Context(), ws(r), r.PathValue("id"), body.Body, body.Done, body.Kind, body.CheckSpec, body.EvidenceRef, auth.ActorFrom(r.Context()))
+	c, err := s.store.UpdateCriterionAs(r.Context(), ws(r), r.PathValue("id"), body.Body, body.Done, body.Kind, body.CheckSpec, body.EvidenceRef, auth.ActorFrom(r.Context()), body.Expected)
 	if handleStoreErr(w, err) {
 		return
 	}

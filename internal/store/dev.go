@@ -262,7 +262,16 @@ func (s *Store) UpdateCriterion(ctx context.Context, wsID, id string, body *stri
 // optional; nil leaves that column untouched. When done flips, a
 // criterion_checked row (criterion text, done true/false) goes on the issue's
 // timeline in the same transaction.
-func (s *Store) UpdateCriterionAs(ctx context.Context, wsID, id string, body *string, done *bool, kind *string, checkSpec json.RawMessage, evidenceRef *string, actor string) (models.Criterion, error) {
+// CriterionExpectation binds verification to the exact criterion that was checked.
+// It is compared while holding the existing criterion row lock.
+type CriterionExpectation struct {
+	Body      string          `json:"body"`
+	Kind      string          `json:"kind"`
+	Done      bool            `json:"done"`
+	CheckSpec json.RawMessage `json:"checkSpec"`
+}
+
+func (s *Store) UpdateCriterionAs(ctx context.Context, wsID, id string, body *string, done *bool, kind *string, checkSpec json.RawMessage, evidenceRef *string, actor string, expected ...*CriterionExpectation) (models.Criterion, error) {
 	var spec []byte
 	if len(checkSpec) > 0 {
 		spec = checkSpec
@@ -283,6 +292,21 @@ func (s *Store) UpdateCriterionAs(ctx context.Context, wsID, id string, body *st
 	}
 	if err != nil {
 		return models.Criterion{}, err
+	}
+	if len(expected) > 0 && expected[0] != nil {
+		e := expected[0]
+		var matches bool
+		var expectedSpec []byte
+		if len(e.CheckSpec) > 0 && string(e.CheckSpec) != "null" {
+			expectedSpec = e.CheckSpec
+		}
+		err = tx.QueryRow(ctx, `SELECT body=$2 AND kind=$3 AND done=$4 AND check_spec IS NOT DISTINCT FROM $5::jsonb FROM issue_criteria WHERE id=$1`, id, e.Body, e.Kind, e.Done, expectedSpec).Scan(&matches)
+		if err != nil {
+			return models.Criterion{}, err
+		}
+		if !matches {
+			return models.Criterion{}, fmt.Errorf("%w: criterion changed since verification", ErrConflict)
+		}
 	}
 	// Evidence belongs to the tick. Un-ticking a criterion clears it, because a
 	// criterion that reads "not met" while still citing a previous run's evidence
