@@ -45,7 +45,8 @@ func (s *Server) handlePutHandoff(w http.ResponseWriter, r *http.Request) {
 		Body    string `json:"body"`
 		Summary string `json:"summary"`
 		// Legacy skips the structure checks. Only the import CLI sets it.
-		Legacy bool `json:"legacy"`
+		Legacy          bool `json:"legacy"`
+		ExpectedVersion *int `json:"expectedVersion"`
 	}
 	if err := readJSON(r, &req); err != nil {
 		writeErr(w, http.StatusBadRequest, "invalid body")
@@ -56,7 +57,15 @@ func (s *Server) handlePutHandoff(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "legacy is for the import command", "code": "invalid_handoff"})
 		return
 	}
-	h, err := s.svc.SaveHandoff(r.Context(), ws(r), r.PathValue("id"), req.Body, req.Summary, actor, req.Legacy)
+	var expected []int
+	if req.ExpectedVersion != nil {
+		if *req.ExpectedVersion < 0 {
+			writeErr(w, http.StatusBadRequest, "expectedVersion must be non-negative")
+			return
+		}
+		expected = append(expected, *req.ExpectedVersion)
+	}
+	h, err := s.svc.SaveHandoff(r.Context(), ws(r), r.PathValue("id"), req.Body, req.Summary, actor, req.Legacy, expected...)
 	var fe *service.HandoffFormatError
 	if errors.As(err, &fe) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{

@@ -17,13 +17,13 @@ type HandoffSaved struct {
 // writes one activity entry. legacy skips the structure checks: only the
 // import path sets it, for old files. The entry is best-effort, like the
 // others the service writes.
-func (s *Service) SaveHandoff(ctx context.Context, wsID, initiativeID, body, summary, actor string, legacy bool) (HandoffSaved, error) {
+func (s *Service) SaveHandoff(ctx context.Context, wsID, initiativeID, body, summary, actor string, legacy bool, expectedVersion ...int) (HandoffSaved, error) {
 	if !legacy {
 		if err := CheckHandoffFormat(body); err != nil {
 			return HandoffSaved{}, err
 		}
 	}
-	h, err := s.Store.SaveHandoff(ctx, wsID, initiativeID, body, summary, actor)
+	h, err := s.Store.SaveHandoff(ctx, wsID, initiativeID, body, summary, actor, expectedVersion...)
 	if err != nil {
 		return HandoffSaved{Handoff: h}, err
 	}

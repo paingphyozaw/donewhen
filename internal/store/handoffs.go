@@ -83,7 +83,7 @@ func (s *Store) ListHandoffVersions(ctx context.Context, wsID, initiativeID stri
 // SaveHandoff appends a new version. Nothing is ever updated: the previous
 // versions stay as they were. The initiative row is locked for the insert so
 // two saves at once get two version numbers.
-func (s *Store) SaveHandoff(ctx context.Context, wsID, initiativeID, body, summary, actor string) (models.Handoff, error) {
+func (s *Store) SaveHandoff(ctx context.Context, wsID, initiativeID, body, summary, actor string, expectedVersion ...int) (models.Handoff, error) {
 	summary = strings.Join(strings.Fields(summary), " ")
 	if summary == "" {
 		return models.Handoff{}, invalidHandoff("summary required")
@@ -113,6 +113,16 @@ func (s *Store) SaveHandoff(ctx context.Context, wsID, initiativeID, body, summa
 	}
 	if err != nil {
 		return models.Handoff{}, err
+	}
+	// Compare under the same initiative lock used by every writer, including older clients.
+	if len(expectedVersion) > 0 {
+		var current int
+		if err := tx.QueryRow(ctx, `SELECT coalesce(max(version),0) FROM handoffs WHERE initiative_id=$1 AND workspace_id=$2`, initiativeID, wsID).Scan(&current); err != nil {
+			return models.Handoff{}, err
+		}
+		if expectedVersion[0] != current {
+			return models.Handoff{}, fmt.Errorf("%w: handoff version changed", ErrConflict)
+		}
 	}
 	h := models.Handoff{InitiativeID: initiativeID, BodyMD: body, Summary: summary, Actor: actor}
 	err = tx.QueryRow(ctx, `
